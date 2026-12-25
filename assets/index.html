@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>NETWATCH</title>
+<style>
+ html,body{margin:0;height:100%;background:#05060d;color:#7df9ff;font:12px ui-monospace,Menlo,monospace;overflow:hidden}
+ canvas{display:block}#globe{width:100vw;height:100vh;cursor:grab}
+ #panel{position:fixed;top:12px;right:12px;bottom:12px;width:310px;overflow:auto;background:#0a0d1ce6;border:1px solid #7df9ff44;padding:12px}
+ h1{margin:0 0 4px;font-size:16px;letter-spacing:6px;color:#ff2bd6;text-shadow:0 0 8px #ff2bd6}
+ h2{margin:14px 0 2px;font-size:11px;letter-spacing:3px;color:#ff2bd6}
+ .row{border-top:1px solid #7df9ff22;padding:6px 0;cursor:pointer}
+ .row b{color:#fff}.row span{color:#7d8bb0;display:block;overflow-wrap:anywhere}
+ .row.tracker{border-left:3px solid #ff3355;padding-left:8px}.row.tracker b,.row.unknown b{color:#ff3355}
+ .row.new b{color:#ffd23f}.row.on{background:#7df9ff18}
+ #time{position:fixed;left:12px;bottom:12px;right:348px;background:#0a0d1ce6;border:1px solid #7df9ff44;padding:8px 12px}
+ #time h2{display:inline;margin-right:12px}#time button{margin:0 4px 0 0}#time button.on{background:#7df9ff33}
+ #scroll{max-height:150px;overflow-y:auto;margin-top:6px}#time canvas{width:100%;height:auto;cursor:crosshair}
+ #tip{color:#fff;min-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #modes{position:fixed;left:12px;top:12px}#modes button{margin-right:4px;background:#0a0d1ce6}#modes button.on{background:#7df9ff33}
+ #dossier{position:fixed;left:12px;top:48px;width:340px;max-height:60vh;overflow:auto;background:#0a0d1cf2;border:1px solid #ff2bd6;padding:12px;display:none;overflow-wrap:anywhere}
+ #dossier b{color:#fff}#dossier span{display:block;color:#7d8bb0}
+ #setup{position:fixed;left:12px;top:48px;width:340px;max-height:calc(100vh - 260px);overflow:auto;background:#0a0d1cf2;border:1px solid #7df9ff;padding:12px;display:none;overflow-wrap:anywhere;z-index:1}
+ #setup input:not([type]){display:block;width:100%;box-sizing:border-box;font:inherit;background:#05060d;color:#fff;border:1px solid #7df9ff88;padding:5px;margin-top:4px}
+ #setup label{display:block;margin:6px 0}#setup span{color:#7d8bb0;display:block}
+ #naming{position:fixed;left:50%;top:40%;transform:translateX(-50%);width:300px;background:#0a0d1c;border:1px solid #ff2bd6;padding:14px;display:none;z-index:2}
+ #naming b{color:#fff}#naming span{display:block;color:#7d8bb0}#naming input{display:block;width:100%;box-sizing:border-box;margin:8px 0;font:inherit;background:#05060d;color:#fff;border:1px solid #7df9ff88;padding:5px}
+ #alarm{position:fixed;left:50%;top:40px;transform:translateX(-50%);padding:10px 22px;border:1px solid #ff3355;background:#1a0510;color:#ff3355;letter-spacing:3px;display:none}
+ #alarm.on{display:block;animation:glitch .25s steps(2) 6}
+ body.hit #globe{animation:tear .15s steps(3) 5}
+ @keyframes glitch{0%{margin-left:-8px;text-shadow:4px 0 #7df9ff}50%{margin-left:9px;text-shadow:-4px 0 #ff2bd6}100%{margin-left:0}}
+ @keyframes tear{0%{transform:translateX(-6px);filter:hue-rotate(90deg)}50%{transform:translateX(7px) skewX(1deg)}100%{transform:none}}
+ button{font:inherit;background:none;color:#7df9ff;border:1px solid #7df9ff88;cursor:pointer;margin-top:4px}
+</style>
+<canvas id="globe"></canvas>
+<div id="modes"><button id="globeBtn" class="on">GLOBE</button><button id="radarBtn">LAN RADAR</button><button id="soundBtn">SOUND OFF</button><button id="setupBtn">SETUP</button></div>
+<div id="setup"></div>
+<div id="dossier"></div><div id="naming"></div><div id="alarm"></div>
+<div id="panel"><h1>NETWATCH</h1><div id="status">connecting…</div>
+ <h2>CONNECTIONS</h2><div id="list"></div><h2>LOCAL DEVICES</h2><div id="devices"></div></div>
+<div id="time"><h2>HISTORY</h2><button data-h="1" class="on">1h</button><button data-h="24">24h</button><button data-h="168">7d</button><button id="play">▶ replay</button><button id="live">● live</button><span id="clock"></span>
+ <div id="scroll"><canvas id="timeline"></canvas></div><div id="tip">hover a bar · click to isolate an app · drag to rewind</div></div>
+<script>
+const cv=document.getElementById('globe'), g=cv.getContext('2d'), RAD=Math.PI/180;
+let dots=[], data={home:[39.62,19.92],links:[]}, spin=null, tilt=25*RAD, drag=null, idle=0, picked=null, last=0;
+function size(){const d=devicePixelRatio||1;cv.width=innerWidth*d;cv.height=innerHeight*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size); size();
+// Where each line was drawn this frame, so a click can find it.
+let hits=[], sel=null, downAt=[0,0];
+const keyOf=l=>`${l.app}|${l.ip}|${l.port}`;
+function lineAt(x,y){
+  let best=null, near=9;
+  for(const h of hits) for(let i=1;i<h.pts.length;i++){
+    const [a,b]=[h.pts[i-1],h.pts[i]]; if(!a||!b) continue;
+    const dx=b[0]-a[0], dy=b[1]-a[1], k=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1)));
+    const d=Math.hypot(x-a[0]-k*dx,y-a[1]-k*dy); if(d<near){near=d;best=h.l}
+  }
+  return best;
+}
+cv.onpointerdown=e=>{downAt=[e.clientX,e.clientY];drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};
+cv.onpointerup=()=>{drag=null;idle=performance.now()};
+cv.onpointermove=e=>{if(!drag){
+  const over=!radar&&lineAt(e.clientX,e.clientY); cv.style.cursor=over?'pointer':'grab';
+  if(over) idle=performance.now(); return}spin+=(e.clientX-drag[0])*.005;tilt=Math.max(-1.4,Math.min(1.4,tilt+(e.clientY-drag[1])*.005));drag=[e.clientX,e.clientY]};
+// Unit vector for a place; view() turns it toward the camera (z points at you).
+const vec=(lon,lat)=>[Math.cos(lat*RAD)*Math.sin(lon*RAD),Math.sin(lat*RAD),Math.cos(lat*RAD)*Math.cos(lon*RAD)];
+function view([x,y,z]){
+  const c=Math.cos(spin), s=Math.sin(spin), x1=x*c+z*s, z1=z*c-x*s, ct=Math.cos(tilt), st=Math.sin(tilt);
+  return [x1, y*ct-z1*st, z1*ct+y*st];
+}
+// Great circle from a to b, lifted above the surface in the middle.
+function arc(a,b,k){
+  const dot=Math.max(-1,Math.min(1,a[0]*b[0]+a[1]*b[1]+a[2]*b[2])), w=Math.acos(dot)||1e-6, s=Math.sin(w)||1e-6;
+  const p=Math.sin((1-k)*w)/s, q=Math.sin(k*w)/s, h=1+Math.sin(Math.PI*k)*(.06+w*.1);
+  return [0,1,2].map(i=>(a[i]*p+b[i]*q)*h);
+}
+let radar=false, at_=null, playing=null, blips=[];
+// What the globe and list show: now, or the moment being replayed.
+function shown(){
+  if(at_===null||!past) return data.links;
+  return past.sessions.filter(s=>s.start<=at_&&s.end>=at_).map(s=>({...past.places[s.ip],app:s.app,ip:s.ip,
+    host:s.who===s.ip?null:s.who,tracker:s.tracker,new:s.new,count:1,proto:'',port:''}));
+}
+const hash=s=>[...s].reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261);
+const label=d=>d.name||d.ip;
+function drawRadar(t,cx,cy,R){
+  g.strokeStyle='#7df9ff44'; g.lineWidth=1;
+  for(let k=1;k<=4;k++){g.beginPath();g.arc(cx,cy,R*k/4,0,7);g.stroke()}
+  g.beginPath();g.moveTo(cx-R,cy);g.lineTo(cx+R,cy);g.moveTo(cx,cy-R);g.lineTo(cx,cy+R);g.stroke();
+  const sweep=(t/3500*2*Math.PI)%(2*Math.PI);
+  for(let k=0;k<30;k++){g.fillStyle=`rgba(125,249,255,${.12*(1-k/30)})`;g.beginPath();g.moveTo(cx,cy);g.arc(cx,cy,R,sweep-(k+1)*.03,sweep-k*.03);g.closePath();g.fill()}
+  blips=(data.devices||[]).map(d=>{
+    const router=d.ip.endsWith('.1'), h=hash(d.mac), a=(h%3600)/3600*2*Math.PI, r=router?0:R*(.3+((h>>>12)%60)/100);
+    const x=cx+Math.cos(a)*r, y=cy+Math.sin(a)*r, since=((sweep-a)%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
+    const color=d.unknown?'#ff3355':router?'#ffd23f':'#7df9ff';
+    g.globalAlpha=Math.max(.35,1-since/5); g.fillStyle=g.shadowColor=color; g.shadowBlur=14;
+    g.beginPath();g.arc(x,y,d.unknown?6+2*Math.sin(t/150):5,0,7);g.fill();
+    g.globalAlpha=1; g.shadowBlur=0; g.fillText(label(d)+(router&&!d.name?' (router?)':''),x+10,y+4);
+    return {d,x,y};
+  });
+  if(!blips.length){g.fillStyle='#7d8bb0';g.fillText('no devices seen',cx+10,cy-8)}
+}
+// Our own box: the Mac app's web view does not show the browser's prompt().
+function rename(d){
+  const box=document.getElementById('naming'); box.replaceChildren(); box.style.display='block';
+  el('b','Name for '+d.ip,box); el('span',d.mac+' · leave empty to remove',box);
+  const input=el('input','',box); input.value=d.name||''; input.maxLength=32;
+  const close=()=>box.style.display='none';
+  const save=async()=>{const name=input.value.trim(); close();
+    await fetch('/api/name',{method:'POST',headers:{'X-Netwatch':'1'},body:d.mac+'\n'+name}); d.name=name||null; render()};
+  el('button','save',box).onclick=save; el('button','cancel',box).onclick=close;
+  input.onkeydown=e=>{if(e.key==='Enter')save(); if(e.key==='Escape')close()}; input.focus();
+}
+// What the common ports are for.
+const PORTS={22:'remote login (SSH)',25:'sending mail',53:'name lookups (DNS)',80:'web traffic that is NOT encrypted',123:'clock synchronisation',
+  443:'encrypted web traffic (HTTPS)',465:'sending mail, encrypted',587:'sending mail',853:'encrypted name lookups',993:'reading mail, encrypted (IMAP)',
+  995:'reading mail, encrypted (POP3)',3478:'voice or video call setup',5223:'push notifications',5228:'push notifications (Google)'};
+function describeLine(l){
+  setupOpen=false; setup.style.display='none';
+  sel=keyOf(l); doss.dataset.app=''; doss.style.display='block'; doss.replaceChildren();
+  el('b',`CONNECTION // ${l.app}`,doss); el('button',' close ',doss).onclick=()=>{sel=null;closeDossier()};
+  const who=l.owner||l.host||l.ip, where=[l.city,l.country].filter(Boolean).join(', ');
+  el('span',`${l.app} is connected to ${who}${where?', around '+where:''}.`,doss);
+  const part=(title,text)=>{el('h2',title,doss); el('span',text,doss)};
+  if(l.tracker) part('⚠ TRACKER',`Matches "${l.tracker}" on the tracker list: a service used for ads, analytics or fingerprinting.`);
+  if(l.new) part('★ NEW',`First time ${l.app} has reached this company since Netwatch started watching.`);
+  if(l.host) part('NAME',l.host);
+  part('ADDRESS',l.port?`${l.ip} · port ${l.port}`:l.ip);
+  if(l.port) part('USED FOR',(PORTS[l.port]||'no common use known for this port')+(l.proto==='UDP'&&l.port===443?', over HTTP/3':''));
+  if(l.proto) part('PROTOCOL',l.proto==='UDP'?'UDP: fast, no delivery guarantee (video, calls, HTTP/3)':'TCP: reliable, ordered delivery');
+  if(l.count>1) part('SOCKETS',`${l.count} open at once`);
+  el('button','open the app dossier',doss).onclick=()=>{sel=null;picked=l.app;openDossier(l.app);render();timeline()};
+}
+cv.onclick=e=>{
+  if(Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>4) return;
+  if(!radar){const l=lineAt(e.clientX,e.clientY); if(l) describeLine(l); return}
+  const b=blips.find(b=>Math.hypot(b.x-e.clientX,b.y-e.clientY)<14); if(b) rename(b.d)};
+function draw(t){
+  if(playing!==null){at_=playing.from+(t-(playing.t0??=t))/30000*(playing.to-playing.from); if(at_>=playing.to){playing=null;live()} else if(t-(playing.drawn||0)>200){playing.drawn=t;timeline();render()}}
+  if(spin===null) spin=-data.home[1]*RAD;
+  if(!drag && !sel && t-idle>4000) spin+=Math.min(t-last,50)*.00006; last=t;
+  const w=Math.max(innerWidth-334,300), free=innerHeight-document.getElementById('time').offsetHeight-12, cx=w/2, cy=free/2, R=Math.min(w,free)*.38;
+  const at=v=>[cx+v[0]*R,cy-v[1]*R], seen=v=>v[2]>0||Math.hypot(v[0],v[1])>1;
+  g.fillStyle='#05060d'; g.fillRect(0,0,innerWidth,innerHeight);
+  if(radar){drawRadar(t,cx,cy,R); requestAnimationFrame(draw); return}
+  const halo=g.createRadialGradient(cx,cy,R*.9,cx,cy,R*1.3);
+  halo.addColorStop(0,'#2f6bff44'); halo.addColorStop(1,'#2f6bff00');
+  g.fillStyle=halo; g.beginPath(); g.arc(cx,cy,R*1.3,0,7); g.fill();
+  g.fillStyle='#070b1c'; g.beginPath(); g.arc(cx,cy,R,0,7); g.fill();
+  for(const d of dots){const v=view(d); if(v[2]<0)continue; const [x,y]=at(v);
+    g.fillStyle=`rgba(80,160,255,${.25+.75*v[2]})`; g.fillRect(x-1,y-1,2,2)}
+  const home=vec(data.home[1],data.home[0]);
+  hits=[];
+  shown().forEach((l,i)=>{
+    if(l.lat==null) return;
+    const end=vec(l.lon,l.lat), color=l.tracker?'#ff3355':l.new?'#ffd23f':l.proto==='UDP'?'#7df9ff':'#ff2bd6';
+    g.globalAlpha=(sel?sel!==keyOf(l):picked&&picked!==l.app)?.12:1;
+    g.strokeStyle=g.shadowColor=color; g.shadowBlur=10; g.lineWidth=l.tracker?2.5:1.2; g.beginPath();
+    let pen=false; const pts=[]; hits.push({l,pts});
+    for(let n=0;n<=48;n++){const v=view(arc(home,end,n/48)); pts.push(seen(v)?at(v):null); if(seen(v)){pen?g.lineTo(...at(v)):g.moveTo(...at(v));pen=true}else pen=false}
+    g.stroke();
+    const p=view(arc(home,end,(t/2000+i*.17)%1));
+    if(seen(p)){g.fillStyle='#fff';g.beginPath();g.arc(...at(p),2.5,0,7);g.fill()}
+    const e=view(end);
+    if(e[2]>0){g.fillStyle=color;g.beginPath();g.arc(...at(e),l.tracker?3+2*Math.sin(t/150):3,0,7);g.fill();
+      if(picked===l.app){g.fillText(l.city||l.country||l.ip,at(e)[0]+8,at(e)[1])}}
+    g.shadowBlur=0; g.globalAlpha=1;
+  });
+  const h=view(home);
+  if(h[2]>0){g.fillStyle=g.shadowColor='#7df9ff';g.shadowBlur=16;g.beginPath();g.arc(...at(h),5,0,7);g.fill();g.shadowBlur=0}
+  requestAnimationFrame(draw);
+}
+// textContent only: app and host names are not trusted markup.
+function el(tag,text,parent,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;parent.append(e);return e}
+function render(){
+  if(!data.devices) return;
+  const links=shown(), trackers=links.filter(l=>l.tracker).length, strangers=data.devices.filter(d=>d.unknown).length;
+  document.getElementById('status').textContent=data.error||
+    `${at_===null?'':'REPLAY · '}${links.length} destinations · ${trackers} trackers · ${strangers} unknown devices${data.lookups?` · ${data.lookups} names seen`:''}${data.demo?' (demo data)':''}`;
+  const list=document.getElementById('list'); list.replaceChildren();
+  const rank=l=>l.tracker?0:l.new?1:2;
+  for(const l of [...links].sort((a,b)=>rank(a)-rank(b))){
+    const row=el('div','',list,'row'+(l.tracker?' tracker':l.new?' new':'')+(picked===l.app?' on':''));
+    el('b',`${l.app} ×${l.count}${l.tracker?'  ⚠ TRACKER':l.new?'  ★ NEW':''}`,row);
+    el('span',l.port?`${l.proto} ${l.ip}:${l.port}`:l.ip,row);
+    if(l.host) el('span',l.host,row);
+    el('span',[l.owner,l.city,l.country].filter(Boolean).join(' · ')||'unknown',row);
+    row.onclick=()=>{picked=picked===l.app?null:l.app; picked?openDossier(l.app):closeDossier(); render();timeline()};
+  }
+  const box=document.getElementById('devices'); box.replaceChildren();
+  if(!data.devices.length){
+    el('span','macOS hides this list from apps unless you turn on deep scan.',box,'row');
+    el('button','turn on deep scan (asks your Mac password)',box).onclick=()=>send('/api/deep','1');
+  }
+  for(const d of data.devices){
+    const row=el('div','',box,'row'+(d.unknown?' unknown':''));
+    el('b',label(d)+(d.unknown?'  ⚠ UNKNOWN':''),row); el('span',d.name?`${d.ip} · ${d.mac}`:d.mac,row);
+    el('button','name',row).onclick=()=>rename(d);
+    if(d.unknown) el('button','trust this device',row).onclick=async()=>{
+      await fetch('/api/trust',{method:'POST',headers:{'X-Netwatch':'1'},body:d.mac}); d.unknown=false; render()};
+  }
+}
+async function poll(){
+  try{data=await (await fetch('/api/links')).json(); watch(); render()}
+  catch(e){document.getElementById('status').textContent='netwatch is not running'}
+  setTimeout(poll,2000);
+}
+const tl=document.getElementById('timeline'), LANE=14, LEFT=130;
+let past=null, hours=1, bars=[];
+function timeline(){
+  if(!past)return;
+  const apps=[...new Set(past.sessions.map(s=>s.app))].sort();
+  const W=tl.parentElement.clientWidth, H=Math.max(apps.length,1)*LANE+14, d=devicePixelRatio||1, c=tl.getContext('2d');
+  tl.width=W*d; tl.height=H*d; c.setTransform(d,0,0,d,0,0); c.font='11px ui-monospace,Menlo,monospace';
+  const x=t=>LEFT+(Math.max(t,past.from)-past.from)/(past.to-past.from)*(W-LEFT);
+  // Dark = netwatch was not running; lighter = recording.
+  c.fillStyle='#00000066'; c.fillRect(LEFT,0,W-LEFT,H-14);
+  c.fillStyle='#101a3a'; for(const [a,b] of past.running) c.fillRect(x(a),0,Math.max(x(b)-x(a),1),H-14);
+  bars=[];
+  apps.forEach((a,i)=>{c.globalAlpha=picked&&picked!==a?.25:1; c.fillStyle='#7d8bb0'; c.fillText(a.slice(0,19),0,i*LANE+11)});
+  // Trackers are drawn last so nothing hides them.
+  for(const s of [...past.sessions].sort((a,b)=>a.tracker-b.tracker||a.new-b.new)){
+    const y=apps.indexOf(s.app)*LANE+2, a=x(s.start), w=Math.max(x(s.end)-a,2);
+    c.globalAlpha=picked&&picked!==s.app?.2:1;
+    c.fillStyle=s.tracker?'#ff3355':s.new?'#ffd23f':'#ff2bd6'; c.fillRect(a,y,w,LANE-4);
+    bars.push({s,x:a,y,w});
+  }
+  c.globalAlpha=1;
+  if(at_!==null){c.fillStyle='#fff';c.fillRect(x(at_),0,2,H-14)}
+  c.fillStyle='#7d8bb0';
+  const stamp=t=>new Date(t*1000).toLocaleString([],hours>24?{weekday:'short',hour:'2-digit'}:{hour:'2-digit',minute:'2-digit'});
+  for(let k=0;k<=4;k++){c.textAlign=k===0?'left':k===4?'right':'center';c.fillText(stamp(past.from+k*(past.to-past.from)/4),LEFT+k*(W-LEFT)/4,H-3)}
+  c.textAlign='left';
+}
+const barAt=e=>bars.findLast(b=>e.offsetX>=b.x-1&&e.offsetX<=b.x+b.w+1&&e.offsetY>=b.y&&e.offsetY<=b.y+LANE-4);
+tl.onmousemove=e=>{const b=barAt(e); if(!b)return; const s=b.s, at=t=>new Date(t*1000).toLocaleTimeString();
+  document.getElementById('tip').textContent=`${s.app} → ${s.who} (${s.ip})  ${at(s.start)} – ${at(s.end)}${s.tracker?'  ⚠ TRACKER':''}`};
+function live(){at_=null;playing=null;document.getElementById('clock').textContent='';timeline();render()}
+function seek(t){
+  at_=Math.max(past.from,Math.min(past.to,t));
+  document.getElementById('clock').textContent=' ⏪ '+new Date(at_*1000).toLocaleString();
+  timeline(); render();
+}
+const timeAt=x=>past.from+(x-LEFT)/(tl.clientWidth-LEFT)*(past.to-past.from);
+let press=null;
+tl.onpointerdown=e=>{press={x:e.offsetX,moved:false};tl.setPointerCapture(e.pointerId)};
+tl.addEventListener('pointermove',e=>{if(press&&past&&(press.moved||=Math.abs(e.offsetX-press.x)>4)){playing=null;seek(timeAt(e.offsetX))}});
+tl.onpointerup=e=>{
+  const was=press; press=null; if(!was||was.moved||!past) return;
+  const b=barAt(e);
+  if(b){picked=picked!==b.s.app?b.s.app:null; picked?openDossier(picked):closeDossier(); render(); timeline()}
+  else if(e.offsetX>LEFT){playing=null;seek(timeAt(e.offsetX))}
+  else{picked=null;closeDossier();render();timeline()}
+};
+document.getElementById('live').onclick=live;
+document.getElementById('play').onclick=()=>{if(!past)return; playing={from:past.from,to:past.to}; seek(past.from)};
+
+const doss=document.getElementById('dossier');
+function closeDossier(){sel=null; doss.style.display='none'; doss.dataset.app=''}
+async function openDossier(app){
+  sel=null;
+  setupOpen=false; setup.style.display='none'; doss.dataset.app=app; doss.style.display='block'; doss.replaceChildren(); el('b','opening dossier: '+app,doss);
+  const d=await (await fetch('/api/dossier',{method:'POST',headers:{'X-Netwatch':'1'},body:app})).json();
+  if(doss.dataset.app!==app) return;
+  doss.replaceChildren(); el('b','DOSSIER // '+d.app,doss); el('button',' close ',doss).onclick=()=>{picked=null;closeDossier();render();timeline()};
+  const part=(title,lines)=>{el('h2',title,doss); (lines.length?lines:['none recorded']).forEach(x=>el('span',x,doss))};
+  part('SIGNED BY',[d.signer]); part('PROGRAM',d.path?[d.path]:[]);
+  part('SEEN',d.first?[`first ${new Date(d.first*1000).toLocaleString()}`,`about ${Math.ceil(d.seconds/60)} min of connections`]:[]);
+  part('TRACKERS',d.trackers); part('COUNTRIES',d.countries); part('COMPANIES',d.companies);
+}
+
+// Intrusion alerts: whatever is there on the first load is not news.
+let known_=null, audio=null;
+function watch(){
+  const items=[...data.links.filter(l=>l.tracker).map(l=>[`t|${l.app}|${l.tracker}`,`${l.app} → ${l.tracker}`]),
+               ...data.devices.filter(d=>d.unknown).map(d=>['d|'+d.mac,'unknown device '+d.ip])];
+  if(known_===null){known_=new Set(items.map(i=>i[0]));return}
+  const fresh=items.filter(i=>!known_.has(i[0])); fresh.forEach(i=>known_.add(i[0]));
+  if(fresh.length) intrusion(fresh[0][1]+(fresh.length>1?` (+${fresh.length-1})`:''));
+}
+function intrusion(text){
+  const a=document.getElementById('alarm'); a.textContent='⚠ INTRUSION // '+text;
+  a.className=''; document.body.classList.remove('hit'); void a.offsetWidth; a.className='on'; document.body.classList.add('hit');
+  clearTimeout(a.hide); a.hide=setTimeout(()=>a.className='',5000);
+  if(audio) [0,.14,.28].forEach((w,i)=>{const o=audio.createOscillator(), v=audio.createGain(), at=audio.currentTime+w;
+    o.type='square'; o.frequency.value=i%2?520:880; v.gain.setValueAtTime(.06,at); v.gain.exponentialRampToValueAtTime(.001,at+.12);
+    o.connect(v).connect(audio.destination); o.start(at); o.stop(at+.13)});
+}
+document.getElementById('soundBtn').onclick=e=>{
+  if(audio){audio.close();audio=null}else audio=new AudioContext();
+  e.target.textContent=audio?'SOUND ON':'SOUND OFF'; e.target.classList.toggle('on',!!audio);
+};
+const setup=document.getElementById('setup'), send=(url,body)=>fetch(url,{method:'POST',headers:{'X-Netwatch':'1'},body});
+let setupOpen=null, shownAs='';
+async function loadSetup(){
+  try{
+    const s=await (await fetch('/api/setup')).json();
+    if(setupOpen===null) setupOpen=!s.demo&&!s.databases;
+    setup.style.display=setupOpen?'block':'none';
+    const state=JSON.stringify(s); if(state!==shownAs){shownAs=state;drawSetup(s)}
+  }catch(e){}
+  setTimeout(loadSetup,1500);
+}
+function drawSetup(s){
+  setup.replaceChildren(); el('h2','SETUP',setup);
+  el('span',s.databases?`location databases ready · ${s.blocklist} tracker domains`:'The map needs location databases (about 150 MB) and a tracker list.',setup);
+  const get=el('button',s.downloading?'downloading…':s.databases?'update data':'download data',setup);
+  get.disabled=s.downloading||s.demo; get.onclick=()=>send('/api/download');
+  if(s.error) el('span','download failed: '+s.error,setup);
+  el('span','From DB-IP.com (CC BY 4.0) and Disconnect (CC BY-NC-SA 4.0, non-commercial use).',setup);
+  if(s.mac){
+    el('h2','DEEP SCAN',setup);
+    el('span','Shows local devices and the names your apps look up. macOS asks for your password; it stays on until you quit Netwatch.',setup);
+    const deep=el('button',s.deep_starting?'waiting for password…':s.deep?'turn off deep scan':'turn on deep scan',setup);
+    deep.disabled=s.deep_starting||s.demo; deep.onclick=()=>send('/api/deep',s.deep?'0':'1');
+    if(s.deep) el('span','deep scan is on',setup);
+    if(s.deep_error) el('span','not started: '+s.deep_error,setup);
+  }
+  for(const [key,text] of [['notify','notifications for trackers and unknown devices'],['names','look up host names (asks your DNS server)']]){
+    const label=el('label','',setup), box=el('input','',label); box.type='checkbox'; box.checked=s[key];
+    label.append(' '+text); box.onchange=()=>send('/api/settings',`${key}=${box.checked?1:0}`);
+  }
+  el('span','your location (latitude, longitude), where the arcs start:',setup);
+  const home=el('input','',setup); home.value=s.home.join(', ');
+  el('button','set location',setup).onclick=async()=>{const r=await send('/api/settings','home='+home.value); if(!r.ok) home.value='not a valid location'};
+  el('span','data folder: '+s.data,setup);
+}
+document.getElementById('setupBtn').onclick=()=>{setupOpen=!setupOpen;closeDossier();setup.style.display=setupOpen?'block':'none'};
+loadSetup();
+for(const [id,on] of [['globeBtn',false],['radarBtn',true]]) document.getElementById(id).onclick=()=>{
+  radar=on; document.getElementById('globeBtn').classList.toggle('on',!on); document.getElementById('radarBtn').classList.toggle('on',on)};
+async function loadPast(){
+  const h=hours;
+  try{const r=await (await fetch('/api/history?h='+h)).json(); if(h===hours){past=r;timeline()}}catch(e){}
+}
+for(const b of document.querySelectorAll('#time button[data-h]')) b.onclick=()=>{
+  hours=+b.dataset.h; document.querySelectorAll('#time button[data-h]').forEach(o=>o.classList.toggle('on',o===b)); loadPast()};
+addEventListener('resize',timeline);
+setInterval(loadPast,5000); loadPast();
+fetch('/dots.json').then(r=>r.json()).then(d=>dots=d.map(p=>vec(...p)));
+poll(); requestAnimationFrame(draw);
+</script>

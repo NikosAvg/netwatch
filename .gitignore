@@ -1,0 +1,9 @@
+/target
+/desktop/gen
+# Your history, the sites you looked up and downloaded databases. Never publish these.
+/data
+*.mmdb
+# Local backups and update archives
+*-backup/
+*.tar.gz
+.DS_Store

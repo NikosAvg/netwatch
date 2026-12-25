@@ -1,0 +1,18 @@
+[package]
+name = "netwatch"
+version = "0.3.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+flate2 = "1"
+ureq = "3"
+dns-lookup = "2"
+maxminddb = "0.26"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tiny_http = "0.12"
+
+[workspace]
+members = ["desktop"]
+default-members = ["."]

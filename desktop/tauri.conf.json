@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Netwatch",
+  "version": "0.3.0",
+  "identifier": "io.github.nikosavg.netwatch",
+  "build": { "frontendDist": "ui" },
+  "app": { "windows": [], "security": { "csp": null } },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.png", "icons/icon.icns", "icons/icon.ico"],
+    "category": "Utility",
+    "license": "MIT",
+    "shortDescription": "A live globe of where your apps connect",
+    "macOS": { "signingIdentity": "-" }
+  }
+}

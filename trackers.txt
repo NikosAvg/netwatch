@@ -1,0 +1,22 @@
+# One entry per line. A plain entry is a domain (needs --dns to be seen).
+# "owner:name" matches the network owner from the ASN database (works without --dns).
+# Add your own; restart netwatch after editing.
+doubleclick.net
+googlesyndication.com
+google-analytics.com
+scorecardresearch.com
+adnxs.com
+criteo.com
+taboola.com
+outbrain.com
+hotjar.com
+mixpanel.com
+segment.io
+amplitude.com
+appsflyer.com
+adjust.com
+owner:criteo
+owner:taboola
+owner:outbrain
+owner:appnexus
+owner:hotjar
