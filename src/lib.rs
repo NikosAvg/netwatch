@@ -3,6 +3,7 @@
 
 mod conn;
 mod deep;
+mod doors;
 mod dns;
 mod dossier;
 mod geo;
@@ -69,6 +70,8 @@ struct State {
     usage: usage::Usage,
     usage_error: Option<String>,
     clock_offset: i64,
+    doors: Vec<doors::Door>,
+    doors_error: Option<String>,
     notified: HashSet<String>,
     notified_at: Option<Instant>,
 }
@@ -372,6 +375,8 @@ impl Engine {
             usage,
             usage_error: (!cfg!(target_os = "macos") && !demo).then(|| "only measured on macOS for now".to_string()),
             clock_offset,
+            doors: if demo { doors::demo() } else { Vec::new() },
+            doors_error: None,
             notified: HashSet::new(),
             notified_at: None,
         };
@@ -382,6 +387,19 @@ impl Engine {
             std::thread::sleep(Duration::from_secs(2));
             sample(&mut sampler.lock().expect("state"));
         });
+        if !demo {
+            let watcher = Arc::clone(&state);
+            std::thread::spawn(move || loop {
+                let found = doors::read();
+                let mut state = watcher.lock().expect("state");
+                match found {
+                    Ok(d) => (state.doors, state.doors_error) = (d, None),
+                    Err(e) => state.doors_error = Some(e),
+                }
+                drop(state);
+                std::thread::sleep(Duration::from_secs(10));
+            });
+        }
         // nettop takes a moment, so it has its own thread and reads without the lock.
         if cfg!(target_os = "macos") && !demo {
             let counter = Arc::clone(&state);
@@ -434,6 +452,10 @@ impl Engine {
                 let state = self.lock();
                 let apps = state.usage.totals(usage::day(state.clock_offset), days);
                 json(&serde_json::json!({ "apps": apps, "error": state.usage_error }))
+            }
+            (false, "/api/doors") => {
+                let state = self.lock();
+                json(&serde_json::json!({ "doors": state.doors, "error": state.doors_error }))
             }
             (true, "/api/trust") => {
                 let mut state = self.lock();
@@ -591,6 +613,7 @@ mod tests {
         assert_eq!(engine.handle(false, "/api/links", "").status, 200);
         assert_eq!(engine.handle(false, "/api/history?h=1", "").status, 200);
         assert_eq!(engine.handle(false, "/api/usage?d=7", "").status, 200);
+        assert_eq!(engine.handle(false, "/api/doors", "").status, 200);
         assert_eq!(engine.handle(true, "/api/settings", "bogus").status, 400);
         assert_eq!(engine.handle(false, "/api/trust", "").status, 404);
         assert!(!data.exists());

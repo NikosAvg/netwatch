@@ -29,7 +29,7 @@
  body.hit #globe{animation:tear .15s steps(3) 5}
  @keyframes glitch{0%{margin-left:-8px;text-shadow:4px 0 #7df9ff}50%{margin-left:9px;text-shadow:-4px 0 #ff2bd6}100%{margin-left:0}}
  @keyframes tear{0%{transform:translateX(-6px);filter:hue-rotate(90deg)}50%{transform:translateX(7px) skewX(1deg)}100%{transform:none}}
- #panel button.on{background:#7df9ff33}#usage .row{display:flex;justify-content:space-between;gap:8px}#usage .row span{white-space:nowrap}#usage .row b{overflow-wrap:anywhere}
+ #panel button.on{background:#7df9ff33}#usage .row{display:flex;justify-content:space-between;gap:8px}#usage .row span{white-space:nowrap}#usage .row b{overflow-wrap:anywhere}#doors .row{cursor:default}#doors .row.open{border-left:3px solid #ffd23f;padding-left:8px}
  button{font:inherit;background:none;color:#7df9ff;border:1px solid #7df9ff88;cursor:pointer;margin-top:4px}
 </style>
 <canvas id="globe"></canvas>
@@ -38,6 +38,7 @@
 <div id="dossier"></div><div id="naming"></div><div id="alarm"></div>
 <div id="panel"><h1>NETWATCH</h1><div id="status">connecting…</div>
  <h2>DATA USED</h2><button data-d="1" class="on">today</button> <button data-d="7">7 days</button><div id="usage"></div>
+ <h2>OPEN DOORS</h2><div id="doors"></div>
  <h2>CONNECTIONS</h2><div id="list"></div><h2>LOCAL DEVICES</h2><div id="devices"></div></div>
 <div id="time"><h2>HISTORY</h2><button data-h="1" class="on">1h</button><button data-h="24">24h</button><button data-h="168">7d</button><button id="play">▶ replay</button><button id="live">● live</button><span id="clock"></span>
  <div id="scroll"><canvas id="timeline"></canvas></div><div id="tip">hover a bar · click to isolate an app · drag to rewind</div></div>
@@ -227,6 +228,25 @@ function drawUsage(r){
 for(const b of document.querySelectorAll('#panel button[data-d]')) b.onclick=()=>{
   usageDays=+b.dataset.d; document.querySelectorAll('#panel button[data-d]').forEach(o=>o.classList.toggle('on',o===b)); loadUsage()};
 setInterval(loadUsage,3000); loadUsage();
+// Programs waiting for someone to connect to this computer.
+let allDoors=false, doorsShown='';
+const DOORS={22:'others can log in to this Mac',445:'others can open shared folders',5900:'others can see and control the screen'};
+async function loadDoors(){
+  try{const r=await (await fetch('/api/doors')).json(); const now=JSON.stringify([r,allDoors]); if(now!==doorsShown){doorsShown=now;drawDoors(r)}}catch(e){}
+}
+function drawDoors(r){
+  const box=document.getElementById('doors'); box.replaceChildren();
+  if(r.error) return void el('span',r.error,box,'row');
+  const open=r.doors.filter(d=>d.network), own=r.doors.filter(d=>!d.network);
+  if(!open.length) el('span','nothing is open to your network',box,'row');
+  for(const d of allDoors?r.doors:open){
+    const row=el('div','',box,'row'+(d.network?' open':''));
+    el('b',d.app,row); el('span',`port ${d.port} · ${d.network?'your network can reach it':'this computer only'}`,row);
+    if(DOORS[d.port]) el('span',DOORS[d.port],row);
+  }
+  if(own.length) el('button',allDoors?'show only the network ones':`+ ${own.length} for this computer only`,box).onclick=()=>{allDoors=!allDoors;loadDoors()};
+}
+setInterval(loadDoors,5000); loadDoors();
 const tl=document.getElementById('timeline'), LANE=14, LEFT=130;
 let past=null, hours=1, bars=[];
 function timeline(){

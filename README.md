@@ -14,6 +14,7 @@ See the [user guide](docs/GUIDE.md).
 - Live globe of TCP and UDP connections, by app
 - Flags trackers, first-time contacts and unknown devices on your network
 - Data sent and received per app, today and over seven days (macOS)
+- Open doors: apps waiting for incoming connections, and whether your network can reach them
 - Dossier per app: program path, code signer, countries, companies, trackers
 - Seven days of history, with replay
 - LAN radar with your own names for devices

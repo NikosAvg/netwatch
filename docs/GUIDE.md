@@ -61,6 +61,19 @@ The numbers are approximate and tend to be low. They are counted only while Netw
 (closing the window keeps it running in the menu bar), and the last bytes of a connection that
 closes can be missed. Traffic to other machines on your own network is included. macOS only.
 
+### Open doors
+
+**Open doors** lists the programs waiting for someone to connect to your computer. Those marked in
+yellow can be reached by other devices on your network. The button underneath also shows the ones
+only your own computer can use, which are harmless to outsiders.
+
+An open door is not a problem in itself: AirPlay, Spotify and games open them on purpose. Look for
+ones you do not recognise, or sharing you do not need, which you can switch off in
+**System Settings → General → Sharing**.
+
+The Mac firewall may still block a door shown as reachable. Apart from Remote Login, File Sharing
+and Screen Sharing, services run by the system as administrator are not listed.
+
 ## 4. Dossiers and alerts
 
 ![A dossier and an intrusion alert](images/dossier.png)
