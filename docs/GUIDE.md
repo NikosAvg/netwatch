@@ -46,7 +46,16 @@ The app is written to `target/release/bundle/macos/`.
 | Red | a known tracker |
 | Yellow | an app reached a company for the first time |
 
-The panel on the right lists every connection and the devices on your network. Drag the globe
+The panel on the right has four tabs. A red number on a tab means something there needs a look.
+
+| Tab | What is in it |
+|---|---|
+| **traffic** | every connection; hover one for its address and port |
+| **devices** | what is on your network; click a device for its buttons |
+| **activity** | New today and Data used |
+| **doors** | programs waiting for incoming connections |
+
+Drag the globe
 to turn it. The first run only learns what is normal, so nothing is marked new or unknown.
 
 Closing the window keeps Netwatch recording. Use the menu bar icon to reopen or **quit** it.
@@ -56,13 +65,13 @@ place, what the port is used for, and whether it is a tracker.
 
 ### New today
 
-At the top of the right panel, **New today** lists the apps, countries and devices Netwatch had
+In the **activity** tab, **New today** lists the apps, countries and devices Netwatch had
 never seen before, with yesterday's underneath. The first day it only learns what is usual. It only
 knows about what happened while it was running.
 
 ### Data used
 
-At the top of the right panel, **Data used** lists how much each app has received (↓) and sent (↑),
+In the **activity** tab, **Data used** lists how much each app has received (↓) and sent (↑),
 for **today** or the last **7 days**. Click an app to open its dossier. An app sending far more than
 it receives is worth a look, though backups, video calls and games do that for good reasons.
 
@@ -72,7 +81,7 @@ closes can be missed. Traffic to other machines on your own network is included.
 
 ### Open doors
 
-**Open doors** lists the programs waiting for someone to connect to your computer. Those marked in
+The **doors** tab lists the programs waiting for someone to connect to your computer. Those marked in
 yellow can be reached by other devices on your network. The button underneath also shows the ones
 only your own computer can use, which are harmless to outsiders.
 
@@ -104,7 +113,7 @@ blip sits is decoration, not distance or direction.
 
 ### What is this?
 
-Under **Local devices**, press **what is this?** on any device. Netwatch asks for its name, tries a
+In the **devices** tab, click a device and press **what is this?**. Netwatch asks for its name, tries a
 few common ports on that one device and looks up who made it, then gives its best guess. It is only
 a guess. Phones and laptops often use a private address that hides the maker.
 
@@ -122,7 +131,7 @@ mean Netwatch was not running.
 ## 7. Deep scan: local devices and better tracker detection
 
 macOS hides the device list from apps, and reading DNS replies needs an administrator.
-Press **turn on deep scan** (in Setup, or under Local Devices) and enter your Mac password in
+Press **turn on deep scan** (in Setup, or in the devices tab) and enter your Mac password in
 the box macOS shows. Netwatch never sees the password.
 
 While it is on, a small helper runs as administrator. It reads the device list (`arp`) and DNS
@@ -149,7 +158,7 @@ as lookups, to your DNS server.
 | Problem | What to try |
 |---|---|
 | No arcs, places say "unknown" | Press **download data** in Setup. |
-| Local devices is empty | Turn on **deep scan** (section 7). |
+| The devices tab is empty | Turn on **deep scan** (section 7). |
 | A program shows as not running | It closed before the dossier was opened. |
 | Few or no red connections | Turn on **deep scan**. No red does not mean no tracking. |
 | Places look wrong | Location databases are approximate, and a VPN changes what you see. |

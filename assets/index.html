@@ -5,9 +5,11 @@
 <style>
  html,body{margin:0;height:100%;background:#05060d;color:#7df9ff;font:12px ui-monospace,Menlo,monospace;overflow:hidden}
  canvas{display:block}#globe{width:100vw;height:100vh;cursor:grab}
- #panel{position:fixed;top:12px;right:12px;bottom:12px;width:310px;overflow:auto;background:#0a0d1ce6;border:1px solid #7df9ff44;padding:12px}
+ #panel{position:fixed;top:12px;right:12px;bottom:12px;width:310px;display:flex;flex-direction:column;background:#0a0d1ce6;border:1px solid #7df9ff44;padding:12px}
+ #status{color:#7d8bb0}#tabs{display:flex;gap:4px;margin:10px 0 6px}#tabs button{flex:1;padding:4px 0;margin:0;border-color:#7df9ff44}
+ #tabs b{color:#ff3355;margin-left:4px}.tab{flex:1;overflow:auto;min-height:0;display:none}.tab.on{display:block}.tab h2:first-child{margin-top:4px}
  h1{margin:0 0 4px;font-size:16px;letter-spacing:6px;color:#ff2bd6;text-shadow:0 0 8px #ff2bd6}
- h2{margin:14px 0 2px;font-size:11px;letter-spacing:3px;color:#ff2bd6}
+ h2{margin:14px 0 4px;font-size:11px;letter-spacing:3px;color:#ff2bd6}
  .row{border-top:1px solid #7df9ff22;padding:6px 0;cursor:pointer}
  .row b{color:#fff}.row span{color:#7d8bb0;display:block;overflow-wrap:anywhere}
  .row.tracker{border-left:3px solid #ff3355;padding-left:8px}.row.tracker b,.row.unknown b{color:#ff3355}
@@ -29,7 +31,7 @@
  body.hit #globe{animation:tear .15s steps(3) 5}
  @keyframes glitch{0%{margin-left:-8px;text-shadow:4px 0 #7df9ff}50%{margin-left:9px;text-shadow:-4px 0 #ff2bd6}100%{margin-left:0}}
  @keyframes tear{0%{transform:translateX(-6px);filter:hue-rotate(90deg)}50%{transform:translateX(7px) skewX(1deg)}100%{transform:none}}
- #panel button.on{background:#7df9ff33}#usage .row{display:flex;justify-content:space-between;gap:8px}#usage .row span{white-space:nowrap}#usage .row b{overflow-wrap:anywhere}#devices .about b{color:#ffd23f}#news .row{cursor:default}#doors .row{cursor:default}#doors .row.open{border-left:3px solid #ffd23f;padding-left:8px}
+ #panel button.on{background:#7df9ff33}#usage .row{display:flex;justify-content:space-between;gap:8px}#usage .row span{white-space:nowrap}#usage .row b{overflow-wrap:anywhere}#devices .about b{color:#ffd23f}#devices .row button{margin-right:4px}#list .row span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#news .row{cursor:default}#doors .row{cursor:default}#doors .row.open{border-left:3px solid #ffd23f;padding-left:8px}
  button{font:inherit;background:none;color:#7df9ff;border:1px solid #7df9ff88;cursor:pointer;margin-top:4px}
 </style>
 <canvas id="globe"></canvas>
@@ -37,10 +39,12 @@
 <div id="setup"></div>
 <div id="dossier"></div><div id="naming"></div><div id="alarm"></div>
 <div id="panel"><h1>NETWATCH</h1><div id="status">connecting…</div>
- <h2>NEW TODAY</h2><div id="news"></div>
- <h2>DATA USED</h2><button data-d="1" class="on">today</button> <button data-d="7">7 days</button><div id="usage"></div>
- <h2>OPEN DOORS</h2><div id="doors"></div>
- <h2>CONNECTIONS</h2><div id="list"></div><h2>LOCAL DEVICES</h2><div id="devices"></div></div>
+ <div id="tabs"><button data-t="connections" class="on">traffic</button><button data-t="devicesTab">devices</button><button data-t="activity">activity</button><button data-t="doorsTab">doors</button></div>
+ <div id="connections" class="tab on"><div id="list"></div></div>
+ <div id="devicesTab" class="tab"><div id="devices"></div></div>
+ <div id="activity" class="tab"><h2>NEW TODAY</h2><div id="news"></div>
+  <h2>DATA USED</h2><button data-d="1" class="on">today</button> <button data-d="7">7 days</button><div id="usage"></div></div>
+ <div id="doorsTab" class="tab"><div id="doors"></div></div></div>
 <div id="time"><h2>HISTORY</h2><button data-h="1" class="on">1h</button><button data-h="24">24h</button><button data-h="168">7d</button><button id="play">▶ replay</button><button id="live">● live</button><span id="clock"></span>
  <div id="scroll"><canvas id="timeline"></canvas></div><div id="tip">hover a bar · click to isolate an app · drag to rewind</div></div>
 <script>
@@ -179,17 +183,18 @@ function render(){
   if(!data.devices) return;
   const links=shown(), trackers=links.filter(l=>l.tracker).length, strangers=data.devices.filter(d=>d.unknown).length;
   document.getElementById('status').textContent=data.error||
-    `${at_===null?'':'REPLAY · '}${links.length} destinations · ${trackers} trackers · ${strangers} unknown devices${data.lookups?` · ${data.lookups} names seen`:''}${data.demo?' (demo data)':''}`;
+    `${at_===null?'':'REPLAY · '}${links.length} destinations${data.demo?' · demo data':''}`;
+  badge('connections',trackers,'trackers'); badge('devicesTab',strangers,'unknown devices');
   const list=document.getElementById('list'); list.replaceChildren();
   const rank=l=>l.tracker?0:l.new?1:2;
   for(const l of [...links].sort((a,b)=>rank(a)-rank(b))){
     const row=el('div','',list,'row'+(l.tracker?' tracker':l.new?' new':'')+(picked===l.app?' on':''));
     el('b',`${l.app} ×${l.count}${l.tracker?'  ⚠ TRACKER':l.new?'  ★ NEW':''}`,row);
-    el('span',l.port?`${l.proto} ${l.ip}:${l.port}`:l.ip,row);
-    if(l.host) el('span',l.host,row);
-    el('span',[l.owner,l.city,l.country].filter(Boolean).join(' · ')||'unknown',row);
+    el('span',[l.host||l.owner||l.ip,l.country].filter(Boolean).join(' · '),row);
+    row.title=[l.port?`${l.proto} ${l.ip}:${l.port}`:l.ip,l.host,l.owner,l.city,l.country].filter(Boolean).join('\n');
     row.onclick=()=>{picked=picked===l.app?null:l.app; picked?openDossier(l.app):closeDossier(); render();timeline()};
   }
+  if(!links.length) el('span',at_===null?'no connections right now':'nothing was connected then',list,'row');
   const box=document.getElementById('devices'); box.replaceChildren();
   if(!data.devices.length){
     if(data.mac){
@@ -198,23 +203,37 @@ function render(){
     } else el('span','nothing seen on your local network yet',box,'row');
   }
   for(const d of data.devices){
-    const row=el('div','',box,'row'+(d.unknown?' unknown':''));
-    el('b',label(d)+(d.unknown?'  ⚠ UNKNOWN':''),row); el('span',d.name?`${d.ip} · ${d.mac}`:d.mac,row);
-    const about=(data.identified||{})[d.mac];
+    const open=openDevice===d.mac, about=(data.identified||{})[d.mac];
+    const row=el('div','',box,'row'+(d.unknown?' unknown':'')+(open?' on':''));
+    el('b',label(d)+(d.unknown?'  ⚠ UNKNOWN':''),row);
+    const short=[d.name?d.ip:'',about?(about.busy?'looking…':about.guess):''].filter(Boolean).join(' · ')||d.mac;
+    el('span',open?[d.name?d.ip:'',d.mac].filter(Boolean).join(' · '):short,row);
+    row.onclick=()=>{openDevice=open?null:d.mac; render()};
+    if(!open) continue;
     if(about&&!about.busy){
-      el('b',about.guess,el('div','',row,'about'));
-      if(about.name) el('span','calls itself '+about.name,row);
-      el('span',about.private?'uses a private address, so its maker is hidden':about.maker?'maker: '+about.maker:about.maker_list?'maker not listed':'press update data in Setup to see the maker',row);
-      el('span',about.services.length?'answers: '+about.services.join(', '):'answers nothing we tried',row);
+      const more=el('div','',row,'about'); el('b',about.guess,more);
+      if(about.name) el('span','calls itself '+about.name,more);
+      el('span',about.private?'uses a private address, so its maker is hidden':about.maker?'maker: '+about.maker:about.maker_list?'maker not listed':'press update data in Setup to see the maker',more);
+      el('span',about.services.length?'answers: '+about.services.join(', '):'answers nothing we tried',more);
     }
-    const ask=el('button',about&&about.busy?'looking…':about?'look again':'what is this?',row);
-    ask.disabled=!!(about&&about.busy);
-    ask.onclick=async()=>{await send('/api/identify',d.mac); ask.textContent='looking…'; ask.disabled=true};
-    el('button','name',row).onclick=()=>rename(d);
-    if(d.unknown) el('button','trust this device',row).onclick=async()=>{
-      await fetch('/api/trust',{method:'POST',headers:{'X-Netwatch':'1'},body:d.mac}); d.unknown=false; render()};
+    const button=(text,action)=>{const b=el('button',text,row); b.onclick=e=>{e.stopPropagation();action(b)}; return b};
+    button(about&&about.busy?'looking…':about?'look again':'what is this?',async b=>{b.textContent='looking…'; b.disabled=true; await send('/api/identify',d.mac)}).disabled=!!(about&&about.busy);
+    button('name',()=>rename(d));
+    if(d.unknown) button('trust this device',async()=>{await send('/api/trust',d.mac); d.unknown=false; render()});
   }
 }
+let openDevice=null;
+// A red number on a tab says something there needs a look.
+function badge(tab,count,what){
+  const button=document.querySelector(`#tabs button[data-t="${tab}"]`);
+  button.querySelector('b')?.remove();
+  if(count) el('b',count,button);
+  button.title=count?`${count} ${what}`:'';
+}
+for(const b of document.querySelectorAll('#tabs button')) b.onclick=()=>{
+  document.querySelectorAll('#tabs button').forEach(o=>o.classList.toggle('on',o===b));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id===b.dataset.t));
+};
 async function poll(){
   try{data=await (await fetch('/api/links')).json(); watch(); render()}
   catch(e){document.getElementById('status').textContent='netwatch is not running'}
@@ -403,7 +422,7 @@ function drawSetup(s){
 document.getElementById('setupBtn').onclick=()=>{setupOpen=!setupOpen;closeDossier();setup.style.display=setupOpen?'block':'none'};
 loadSetup();
 for(const [id,on] of [['globeBtn',false],['radarBtn',true]]) document.getElementById(id).onclick=()=>{
-  radar=on; document.getElementById('globeBtn').classList.toggle('on',!on); document.getElementById('radarBtn').classList.toggle('on',on)};
+  radar=on; if(on) document.querySelector('#tabs button[data-t="devicesTab"]').click(); document.getElementById('globeBtn').classList.toggle('on',!on); document.getElementById('radarBtn').classList.toggle('on',on)};
 async function loadPast(){
   const h=hours;
   try{const r=await (await fetch('/api/history?h='+h)).json(); if(h===hours){past=r;timeline()}}catch(e){}
