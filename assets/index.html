@@ -29,7 +29,7 @@
  body.hit #globe{animation:tear .15s steps(3) 5}
  @keyframes glitch{0%{margin-left:-8px;text-shadow:4px 0 #7df9ff}50%{margin-left:9px;text-shadow:-4px 0 #ff2bd6}100%{margin-left:0}}
  @keyframes tear{0%{transform:translateX(-6px);filter:hue-rotate(90deg)}50%{transform:translateX(7px) skewX(1deg)}100%{transform:none}}
- #panel button.on{background:#7df9ff33}#usage .row{display:flex;justify-content:space-between;gap:8px}#usage .row span{white-space:nowrap}#usage .row b{overflow-wrap:anywhere}#doors .row{cursor:default}#doors .row.open{border-left:3px solid #ffd23f;padding-left:8px}
+ #panel button.on{background:#7df9ff33}#usage .row{display:flex;justify-content:space-between;gap:8px}#usage .row span{white-space:nowrap}#usage .row b{overflow-wrap:anywhere}#devices .about b{color:#ffd23f}#doors .row{cursor:default}#doors .row.open{border-left:3px solid #ffd23f;padding-left:8px}
  button{font:inherit;background:none;color:#7df9ff;border:1px solid #7df9ff88;cursor:pointer;margin-top:4px}
 </style>
 <canvas id="globe"></canvas>
@@ -197,6 +197,16 @@ function render(){
   for(const d of data.devices){
     const row=el('div','',box,'row'+(d.unknown?' unknown':''));
     el('b',label(d)+(d.unknown?'  ⚠ UNKNOWN':''),row); el('span',d.name?`${d.ip} · ${d.mac}`:d.mac,row);
+    const about=(data.identified||{})[d.mac];
+    if(about&&!about.busy){
+      el('b',about.guess,el('div','',row,'about'));
+      if(about.name) el('span','calls itself '+about.name,row);
+      el('span',about.private?'uses a private address, so its maker is hidden':about.maker?'maker: '+about.maker:about.maker_list?'maker not listed':'press update data in Setup to see the maker',row);
+      el('span',about.services.length?'answers: '+about.services.join(', '):'answers nothing we tried',row);
+    }
+    const ask=el('button',about&&about.busy?'looking…':about?'look again':'what is this?',row);
+    ask.disabled=!!(about&&about.busy);
+    ask.onclick=async()=>{await send('/api/identify',d.mac); ask.textContent='looking…'; ask.disabled=true};
     el('button','name',row).onclick=()=>rename(d);
     if(d.unknown) el('button','trust this device',row).onclick=async()=>{
       await fetch('/api/trust',{method:'POST',headers:{'X-Netwatch':'1'},body:d.mac}); d.unknown=false; render()};
@@ -349,7 +359,7 @@ function drawSetup(s){
   const get=el('button',s.downloading?'downloading…':s.databases?'update data':'download data',setup);
   get.disabled=s.downloading||s.demo; get.onclick=()=>send('/api/download');
   if(s.error) el('span','download failed: '+s.error,setup);
-  el('span','From DB-IP.com (CC BY 4.0) and Disconnect (CC BY-NC-SA 4.0, non-commercial use).',setup);
+  el('span','From DB-IP.com (CC BY 4.0), Disconnect (CC BY-NC-SA 4.0, non-commercial use) and the IEEE list of device makers.',setup);
   if(s.mac){
     el('h2','DEEP SCAN',setup);
     el('span','Shows local devices and the names your apps look up. macOS asks for your password; it stays on until you quit Netwatch.',setup);

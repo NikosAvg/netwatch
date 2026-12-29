@@ -8,6 +8,7 @@ mod dns;
 mod dossier;
 mod geo;
 mod history;
+mod identify;
 mod settings;
 mod setup;
 mod usage;
@@ -47,6 +48,7 @@ struct Snapshot {
     links: Vec<Link>,
     devices: Vec<watch::Device>,
     lookups: usize,
+    identified: BTreeMap<String, identify::Identity>,
 }
 
 struct State {
@@ -70,6 +72,7 @@ struct State {
     usage: usage::Usage,
     usage_error: Option<String>,
     clock_offset: i64,
+    identified: BTreeMap<String, identify::Identity>,
     doors: Vec<doors::Door>,
     doors_error: Option<String>,
     notified: HashSet<String>,
@@ -254,7 +257,7 @@ fn snapshot(state: &mut State) -> Snapshot {
         link.new = new;
     }
     let devices = state.devices.read(demo);
-    Snapshot { home: state.home, demo, error, links, devices, lookups: state.lookups.len() }
+    Snapshot { home: state.home, demo, error, links, devices, lookups: state.lookups.len(), identified: state.identified.clone() }
 }
 
 /// Used until you set your own: Corfu, where netwatch was made.
@@ -375,6 +378,7 @@ impl Engine {
             usage,
             usage_error: (!cfg!(target_os = "macos") && !demo).then(|| "only measured on macOS for now".to_string()),
             clock_offset,
+            identified: BTreeMap::new(),
             doors: if demo { doors::demo() } else { Vec::new() },
             doors_error: None,
             notified: HashSet::new(),
@@ -478,6 +482,13 @@ impl Engine {
                     _ => reply(404, "text/plain", "no such device"),
                 }
             }
+            (true, "/api/identify") => {
+                if self.identify(body) {
+                    reply(200, "text/plain", "ok")
+                } else {
+                    reply(404, "text/plain", "no such device")
+                }
+            }
             (true, "/api/dossier") => json(&dossier(&self.state, body.to_string())),
             (true, "/api/settings") => {
                 let mut state = self.lock();
@@ -509,6 +520,32 @@ impl Engine {
             }
             _ => reply(404, "text/plain", "not found"),
         }
+    }
+
+    /// Starts looking at one device from the current list.
+    fn identify(&self, mac: &str) -> bool {
+        let mut state = self.lock();
+        let demo = state.demo;
+        let Some(device) = state.devices.read(demo).into_iter().find(|d| d.mac == mac) else {
+            return false;
+        };
+        if state.identified.get(mac).is_some_and(|i| i.busy) {
+            return true;
+        }
+        if demo {
+            state.identified.insert(device.mac.clone(), identify::demo(&device.mac));
+            state.latest.identified = state.identified.clone();
+            return true;
+        }
+        state.identified.insert(device.mac.clone(), identify::Identity { busy: true, ..Default::default() });
+        state.latest.identified = state.identified.clone();
+        let data = state.data.clone();
+        let engine = self.clone();
+        std::thread::spawn(move || {
+            let found = identify::identify(&device.ip, &device.mac, &data);
+            engine.lock().identified.insert(device.mac, found);
+        });
+        true
     }
 
     /// Turns the administrator helper on or off.
@@ -614,6 +651,8 @@ mod tests {
         assert_eq!(engine.handle(false, "/api/history?h=1", "").status, 200);
         assert_eq!(engine.handle(false, "/api/usage?d=7", "").status, 200);
         assert_eq!(engine.handle(false, "/api/doors", "").status, 200);
+        assert_eq!(engine.handle(true, "/api/identify", "de:ad:be:ef:00:01").status, 200);
+        assert_eq!(engine.handle(true, "/api/identify", "nobody").status, 404);
         assert_eq!(engine.handle(true, "/api/settings", "bogus").status, 400);
         assert_eq!(engine.handle(false, "/api/trust", "").status, 404);
         assert!(!data.exists());

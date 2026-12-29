@@ -93,6 +93,15 @@ System Settings → Notifications for **Script Editor**.
 in the list, to give it a name. **Trust this device** stops it being marked unknown. Where a
 blip sits is decoration, not distance or direction.
 
+### What is this?
+
+Under **Local devices**, press **what is this?** on any device. Netwatch asks for its name, tries a
+few common ports on that one device and looks up who made it, then gives its best guess. It is only
+a guess. Phones and laptops often use a private address that hides the maker.
+
+Nothing is tried until you press the button. Use it on your own network only. To see makers, press
+**update data** in Setup once.
+
 ## 6. History and replay
 
 ![Replaying the past](images/replay.png)

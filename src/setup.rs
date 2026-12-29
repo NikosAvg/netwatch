@@ -7,6 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const TRACKERS: &str =
     "https://raw.githubusercontent.com/disconnectme/disconnect-tracking-protection/master/services.json";
+/// Which company each hardware address prefix belongs to.
+const MAKERS: &str = "https://standards-oui.ieee.org/oui/oui.csv";
 const CATEGORIES: [&str; 4] = ["Advertising", "Analytics", "FingerprintingInvasive", "Cryptomining"];
 
 /// Year and month (UTC) for a count of days since 1970-01-01.
@@ -22,7 +24,7 @@ fn year_month(days: i64) -> (i64, i64) {
 }
 
 fn get(url: &str) -> Result<impl Read, String> {
-    let response = ureq::get(url).call().map_err(|e| format!("{url}: {e}"))?;
+    let response = ureq::get(url).header("User-Agent", "netwatch").call().map_err(|e| format!("{url}: {e}"))?;
     // A generous cap, so a broken server cannot fill the disk.
     Ok(response.into_body().into_reader().take(400_000_000))
 }
@@ -73,7 +75,18 @@ pub fn download_all(data: &Path) -> Result<(), String> {
     let text: Vec<_> = domains.into_iter().collect();
     std::fs::write(data.join("blocklist.txt"), text.join("\n")).map_err(|e| e.to_string())?;
     database(data, "city", "city.mmdb")?;
-    database(data, "asn", "asn.mmdb")
+    database(data, "asn", "asn.mmdb")?;
+    // Last, so a failure here does not cost you the rest.
+    makers(data).map_err(|e| format!("device maker list: {e}"))
+}
+
+fn makers(data: &Path) -> Result<(), String> {
+    let mut csv = String::new();
+    get(MAKERS)?.read_to_string(&mut csv).map_err(|e| e.to_string())?;
+    if csv.lines().count() < 10_000 {
+        return Err("it looks too short, keeping the old one".into());
+    }
+    std::fs::write(data.join("oui.csv"), csv).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

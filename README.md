@@ -17,7 +17,7 @@ See the [user guide](docs/GUIDE.md).
 - Open doors: apps waiting for incoming connections, and whether your network can reach them
 - Dossier per app: program path, code signer, countries, companies, trackers
 - Seven days of history, with replay
-- LAN radar with your own names for devices
+- LAN radar with your own names for devices, and a "what is this?" guess for each one
 - Keeps recording from the menu bar when the window is closed
 
 ## Install (macOS)
@@ -62,5 +62,6 @@ sends the addresses you connect to, as reverse lookups, to your DNS server.
 
 Code: MIT, see `LICENSE`. Data you download keeps its own terms:
 [IP geolocation by DB-IP](https://db-ip.com) (CC BY 4.0) and
+Device makers: the IEEE registry.
 [Disconnect's tracking protection list](https://github.com/disconnectme/disconnect-tracking-protection)
 (CC BY-NC-SA 4.0, non-commercial). Land outline: Natural Earth, via world-atlas.
