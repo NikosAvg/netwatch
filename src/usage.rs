@@ -96,12 +96,32 @@ pub fn day(offset: i64) -> u64 {
     now.saturating_add_signed(offset) / 86400
 }
 
+/// Seconds east of UTC, from two clocks given as (weekday 0-6, seconds since midnight).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn offset_between(utc: (u16, i64), local: (u16, i64)) -> i64 {
+    let days = match (local.0 + 7 - utc.0) % 7 {
+        1 => 1,
+        6 => -1,
+        _ => 0,
+    };
+    let seconds: i64 = days * 86400 + local.1 - utc.1;
+    // Time zones are whole quarter hours; the two clocks may be a moment apart.
+    (seconds as f64 / 900.0).round() as i64 * 900
+}
+
+#[cfg(windows)]
+pub fn offset() -> i64 {
+    crate::win::utc_offset()
+}
+
 /// Seconds east of UTC, from `date +%z` such as "+0200".
+#[cfg(not(windows))]
 pub fn offset() -> i64 {
     let text = Command::new("date").arg("+%z").output().map(|o| o.stdout).unwrap_or_default();
     parse_offset(String::from_utf8_lossy(&text).trim()).unwrap_or(0)
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 fn parse_offset(text: &str) -> Option<i64> {
     let sign = match text.get(..1)? {
         "+" => 1,
@@ -198,6 +218,13 @@ impl Usage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_offset_across_midnight() {
+        assert_eq!(offset_between((2, 3600), (2, 10800)), 7200);
+        assert_eq!(offset_between((6, 86000), (0, 6800)), 7200);
+        assert_eq!(offset_between((0, 100), (6, 68501)), -18000);
+    }
 
     fn reading(pid: u32, app: &str, received: u64, sent: u64) -> Reading {
         Reading { pid, app: app.into(), received, sent }

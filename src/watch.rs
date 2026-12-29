@@ -143,16 +143,30 @@ pub struct Device {
     pub name: Option<String>,
 }
 
-/// Parses `arp -an`. macOS drops leading zeros in MAC addresses.
+/// The address and hardware address on one line of `arp`.
+/// macOS: `? (192.168.1.1) at a4:91:b1:0:1:2 on en0`
+/// Windows: `  192.168.1.1    a4-91-b1-00-01-02    dynamic`
+fn arp_line(line: &str) -> Option<(&str, &str, char)> {
+    if let Some((_, rest)) = line.split_once('(') {
+        let ip = rest.split_once(')')?.0;
+        let raw = line.split_once(" at ")?.1.split_whitespace().next()?;
+        return Some((ip, raw, ':'));
+    }
+    let mut words = line.split_whitespace();
+    let (ip, raw) = (words.next()?, words.next()?);
+    ip.parse::<std::net::Ipv4Addr>().ok()?;
+    Some((ip, raw, '-'))
+}
+
+/// Parses `arp -an` (macOS drops leading zeros) or Windows `arp -a`.
 pub fn parse_arp(output: &str) -> Vec<(String, String)> {
     let mut seen = BTreeSet::new();
     output
         .lines()
         .filter_map(|line| {
-            let ip = line.split_once('(')?.1.split_once(')')?.0;
-            let raw = line.split_once(" at ")?.1.split_whitespace().next()?;
+            let (ip, raw, separator) = arp_line(line)?;
             let bytes: Vec<u8> = raw
-                .split(':')
+                .split(separator)
                 .map(|b| u8::from_str_radix(b, 16))
                 .collect::<Result<_, _>>()
                 .ok()?;
@@ -166,7 +180,7 @@ pub fn parse_arp(output: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Devices this Mac has recently talked to on the local network. Nothing is scanned.
+/// Devices this computer has recently talked to on the local network. Nothing is scanned.
 pub struct Devices {
     pub known: Memory,
     pub reported: bool,
@@ -227,7 +241,16 @@ fn ask_for_local_network() {
 
 /// Runs `arp` and says once, in the terminal, what came back.
 fn arp(report: bool) -> Vec<(String, String)> {
-    match Command::new("/usr/sbin/arp").arg("-an").output() {
+    let mut arp = if cfg!(windows) {
+        let mut c = crate::command(crate::system32("arp.exe"));
+        c.arg("-a");
+        c
+    } else {
+        let mut c = Command::new("/usr/sbin/arp");
+        c.arg("-an");
+        c
+    };
+    match arp.output() {
         Ok(out) => {
             let text = String::from_utf8_lossy(&out.stdout);
             let found = parse_arp(&text);
@@ -334,6 +357,15 @@ mod tests {
         assert_eq!(names.items["aa"], "Television");
         names.set("aa", "");
         assert!(names.items.is_empty());
+    }
+
+    #[test]
+    fn reads_windows_arp_table() {
+        let text = "\r\nInterface: 192.168.1.5 --- 0xb\r\n  Internet Address      Physical Address      Type\r\n  \
+                    192.168.1.1           a4-91-b1-00-01-02     dynamic\r\n  \
+                    192.168.1.255         ff-ff-ff-ff-ff-ff     static\r\n  \
+                    224.0.0.22            01-00-5e-00-00-16     static\r\n";
+        assert_eq!(parse_arp(text), [("192.168.1.1".into(), "a4:91:b1:00:01:02".into())]);
     }
 
     #[test]

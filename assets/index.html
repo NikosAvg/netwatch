@@ -192,8 +192,10 @@ function render(){
   }
   const box=document.getElementById('devices'); box.replaceChildren();
   if(!data.devices.length){
-    el('span','macOS hides this list from apps unless you turn on deep scan.',box,'row');
-    el('button','turn on deep scan (asks your Mac password)',box).onclick=()=>send('/api/deep','1');
+    if(data.mac){
+      el('span','macOS hides this list from apps unless you turn on deep scan.',box,'row');
+      el('button','turn on deep scan (asks your Mac password)',box).onclick=()=>send('/api/deep','1');
+    } else el('span','nothing seen on your local network yet',box,'row');
   }
   for(const d of data.devices){
     const row=el('div','',box,'row'+(d.unknown?' unknown':''));
@@ -241,7 +243,7 @@ for(const b of document.querySelectorAll('#panel button[data-d]')) b.onclick=()=
 setInterval(loadUsage,3000); loadUsage();
 // Programs waiting for someone to connect to this computer.
 let allDoors=false, doorsShown='';
-const DOORS={22:'others can log in to this Mac',445:'others can open shared folders',5900:'others can see and control the screen'};
+const DOORS={3389:'others can log in and control this computer',22:'others can log in to this computer',445:'others can open shared folders',5900:'others can see and control the screen'};
 async function loadDoors(){
   try{const r=await (await fetch('/api/doors')).json(); const now=JSON.stringify([r,allDoors]); if(now!==doorsShown){doorsShown=now;drawDoors(r)}}catch(e){}
 }

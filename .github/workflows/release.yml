@@ -26,3 +26,21 @@ jobs:
           releaseName: Netwatch ${{ github.ref_name }}
           releaseDraft: true
           args: --target ${{ matrix.target }}
+  windows:
+    needs: mac
+    permissions:
+      contents: write
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: Netwatch ${{ github.ref_name }}
+          releaseDraft: true
+          args: --bundles nsis

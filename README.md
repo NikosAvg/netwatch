@@ -7,7 +7,8 @@ Everything runs on your machine: no account, no server, nothing sent about you.
 
 See the [user guide](docs/GUIDE.md).
 
-**Status:** macOS first. Linux builds but is barely tested. Windows is not supported yet.
+**Status:** macOS first. Windows support is new and still being tried out. Linux builds but is
+barely tested.
 
 ## What it does
 
@@ -28,6 +29,13 @@ The app is not notarized by Apple, so the first launch is blocked. After trying 
 go to System Settings → Privacy & Security and choose **Open Anyway**.
 
 On first start, press **download data** in the Setup panel.
+
+## Install (Windows)
+
+Download the `-setup.exe` from the Releases page. The installer is not signed, so Windows may
+warn about it: choose **More info**, then **Run anyway**.
+
+On Windows, Netwatch shows TCP connections only, and there is no data-used list or deep scan.
 
 ## Build from source
 

@@ -1,0 +1,28 @@
+# Builds and tests on Mac and Windows after every push. The Windows installer
+# can be downloaded from the run's page, under Artifacts.
+name: check
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test
+      - run: cargo install tauri-cli --version "^2" --locked
+      - run: cargo tauri build --bundles nsis
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: netwatch-windows-installer
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error

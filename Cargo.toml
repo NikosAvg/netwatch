@@ -16,3 +16,7 @@ tiny_http = "0.12"
 [workspace]
 members = ["desktop"]
 default-members = ["."]
+
+[target."cfg(windows)".dependencies]
+netstat2 = "0.11"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }

@@ -15,6 +15,9 @@ and drag **Netwatch** into Applications. The app is not notarized by Apple, so t
 is blocked: try to open it, then go to **System Settings → Privacy & Security** and choose
 **Open Anyway**.
 
+On Windows, get the `-setup.exe` instead and run it. It is not signed, so Windows may warn:
+choose **More info**, then **Run anyway**.
+
 ### Or build it yourself
 
 You need [Rust](https://rustup.rs) and Apple's command line tools (`xcode-select --install`).
@@ -133,6 +136,13 @@ The **data folder**, shown at the bottom of Setup, records where your apps conne
 as private, and delete `history.json` to forget the past. Netwatch only downloads what you ask
 for. **Look up host names** is off by default, because it sends the addresses you connect to,
 as lookups, to your DNS server.
+
+## On Windows
+
+- Only TCP connections are listed. Traffic over UDP, such as much of what browsers send to big
+  sites, does not appear.
+- There is no **Data used** list and no deep scan. The device list works without it.
+- Open doors also lists Windows' own services, shown as **System** or **svchost**.
 
 ## 9. Problems
 

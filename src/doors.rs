@@ -2,9 +2,9 @@
 
 use serde::Serialize;
 use std::collections::BTreeMap;
-use std::net::{SocketAddr, TcpStream};
-use std::process::Command;
-use std::time::Duration;
+use std::net::SocketAddr;
+#[cfg(not(windows))]
+use std::{net::TcpStream, process::Command, time::Duration};
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
 pub struct Door {
@@ -14,6 +14,7 @@ pub struct Door {
     pub network: bool,
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 /// Parses `lsof -nP -iTCP -sTCP:LISTEN -F cPn`. One door per app and port,
 /// the ones reachable from the network first.
 pub fn parse(output: &str) -> Vec<Door> {
@@ -35,6 +36,25 @@ pub fn parse(output: &str) -> Vec<Door> {
             _ => {}
         }
     }
+    sorted(found)
+}
+
+/// Whether a socket waiting on this address can be reached by others.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn from_network(address: std::net::IpAddr) -> bool {
+    !address.to_canonical().is_loopback()
+}
+
+#[cfg(windows)]
+pub fn read() -> Result<Vec<Door>, String> {
+    let mut found: BTreeMap<(String, u16), bool> = BTreeMap::new();
+    for s in crate::win::sockets()?.into_iter().filter(|s| s.listening) {
+        *found.entry((s.app, s.local.port())).or_default() |= from_network(s.local.ip());
+    }
+    Ok(sorted(found))
+}
+
+fn sorted(found: BTreeMap<(String, u16), bool>) -> Vec<Door> {
     let mut doors: Vec<Door> =
         found.into_iter().map(|((app, port), network)| Door { app, port, network }).collect();
     doors.sort_by_key(|d| !d.network);
@@ -42,10 +62,12 @@ pub fn parse(output: &str) -> Vec<Door> {
 }
 
 /// Sharing services macOS runs as administrator, which lsof does not show us.
+#[cfg_attr(windows, allow(dead_code))]
 const SHARING: [(u16, &str); 3] =
     [(22, "Remote Login"), (445, "File Sharing"), (5900, "Screen Sharing")];
 
 /// Adds the sharing services that answer and are not listed already.
+#[cfg_attr(windows, allow(dead_code))]
 fn add_sharing(doors: &mut Vec<Door>, answers: impl Fn(u16) -> bool) {
     for (port, name) in SHARING {
         if !doors.iter().any(|d| d.port == port) && answers(port) {
@@ -54,6 +76,7 @@ fn add_sharing(doors: &mut Vec<Door>, answers: impl Fn(u16) -> bool) {
     }
 }
 
+#[cfg(not(windows))]
 pub fn read() -> Result<Vec<Door>, String> {
     let out = Command::new("lsof")
         .args(["-nP", "-iTCP", "-sTCP:LISTEN", "+c", "0", "-F", "cPn"])

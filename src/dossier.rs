@@ -1,7 +1,9 @@
 //! What is known about one app: its program file, who signed it, and where it has been.
 
+#[cfg(not(windows))]
 use std::process::Command;
 
+#[cfg(not(windows))]
 fn output(program: &str, args: &[&str]) -> Option<(String, String)> {
     let out = Command::new(program).args(args).output().ok()?;
     Some((
@@ -11,6 +13,7 @@ fn output(program: &str, args: &[&str]) -> Option<(String, String)> {
 }
 
 /// The process id of the first process with this name in `lsof -F pc` output.
+#[cfg_attr(windows, allow(dead_code))]
 fn find_pid(lsof: &str, app: &str) -> Option<String> {
     let mut pid = None;
     for line in lsof.lines() {
@@ -24,6 +27,7 @@ fn find_pid(lsof: &str, app: &str) -> Option<String> {
 }
 
 /// Reads the signer from `codesign -dv --verbose=2`, which reports on stderr.
+#[cfg_attr(windows, allow(dead_code))]
 fn signer(report: &str) -> String {
     if report.contains("not signed at all") {
         return "NOT SIGNED".into();
@@ -37,7 +41,39 @@ fn signer(report: &str) -> String {
     "unknown".into()
 }
 
+/// Reads our PowerShell answer: the certificate subject, or "status:..." if it is not valid.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_signer(answer: &str) -> String {
+    if let Some(status) = answer.strip_prefix("status:") {
+        return match status {
+            "NotSigned" => "NOT SIGNED".into(),
+            other => format!("signature not valid ({other})"),
+        };
+    }
+    let Some((_, name)) = answer.split_once("CN=") else { return "unknown".into() };
+    // A name with a comma in it is quoted.
+    let name = match name.strip_prefix('"') {
+        Some(quoted) => quoted.split('"').next(),
+        None => name.split(',').next(),
+    };
+    name.unwrap_or("unknown").to_string()
+}
+
+#[cfg(windows)]
+pub fn program(app: &str) -> (Option<String>, String) {
+    const SIGNATURE: &str = "$s = Get-AuthenticodeSignature -LiteralPath $env:NETWATCH_VALUE; \
+        if ($s.Status -eq 'Valid') { $s.SignerCertificate.Subject } else { 'status:' + $s.Status }";
+    match crate::win::program_path(app).map(|p| p.display().to_string()) {
+        Some(path) => {
+            let signer = crate::powershell(SIGNATURE, &path).map(|a| windows_signer(&a));
+            (Some(path), signer.unwrap_or_else(|| "unknown".into()))
+        }
+        None => (None, "unknown (not running, or path not visible)".into()),
+    }
+}
+
 /// Path and signer of a running app. Looks only; nothing is changed.
+#[cfg(not(windows))]
 pub fn program(app: &str) -> (Option<String>, String) {
     let path = output("lsof", &["-nP", "-i", "+c", "0", "-F", "pc"])
         .and_then(|(out, _)| find_pid(&out, app))
@@ -61,6 +97,14 @@ mod tests {
     fn finds_the_process() {
         assert_eq!(find_pid("p12\ncMail\np40\ncGoogle\\x20Chrome\nf3\n", "Google Chrome").as_deref(), Some("40"));
         assert_eq!(find_pid("p12\ncMail\n", "Safari"), None);
+    }
+
+    #[test]
+    fn reads_windows_signers() {
+        assert_eq!(windows_signer("CN=Microsoft Corporation, O=Microsoft Corporation, C=US"), "Microsoft Corporation");
+        assert_eq!(windows_signer("CN=\"Acme, Inc.\", O=Acme"), "Acme, Inc.");
+        assert_eq!(windows_signer("status:NotSigned"), "NOT SIGNED");
+        assert_eq!(windows_signer("status:HashMismatch"), "signature not valid (HashMismatch)");
     }
 
     #[test]

@@ -1,7 +1,8 @@
-//! Reads this machine's TCP and connected UDP sockets from `lsof`.
+//! This machine's connections: TCP and connected UDP from `lsof`, TCP only on Windows.
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr};
+#[cfg(not(windows))]
 use std::process::Command;
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -12,6 +13,7 @@ pub struct Conn {
     pub proto: &'static str,
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 #[derive(Default)]
 struct Socket {
     proto: Option<&'static str>,
@@ -20,6 +22,7 @@ struct Socket {
 }
 
 impl Socket {
+    #[cfg_attr(windows, allow(dead_code))]
     fn flush(&mut self, app: &str, found: &mut BTreeMap<Conn, usize>) {
         let s = std::mem::take(self);
         let (Some(proto), Some(addr)) = (s.proto, s.remote) else { return };
@@ -34,6 +37,7 @@ impl Socket {
     }
 }
 
+#[cfg_attr(windows, allow(dead_code))]
 /// Parses `lsof -F cPTn` output, keeping connections to public addresses.
 /// Returns each distinct connection with the number of sockets it has.
 pub fn parse(output: &str) -> BTreeMap<Conn, usize> {
@@ -88,6 +92,19 @@ fn is_public(ip: IpAddr) -> bool {
     }
 }
 
+#[cfg(windows)]
+pub fn read() -> Result<BTreeMap<Conn, usize>, String> {
+    let mut found = BTreeMap::new();
+    for s in crate::win::sockets()?.into_iter().filter(|s| s.established) {
+        let ip = s.remote.ip().to_canonical();
+        if is_public(ip) {
+            *found.entry(Conn { app: s.app, ip, port: s.remote.port(), proto: "TCP" }).or_insert(0) += 1;
+        }
+    }
+    Ok(found)
+}
+
+#[cfg(not(windows))]
 pub fn read() -> Result<BTreeMap<Conn, usize>, String> {
     let out = Command::new("lsof")
         .args(["-nP", "-i", "+c", "0", "-F", "cPTn"])
