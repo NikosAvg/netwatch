@@ -51,6 +51,16 @@ Closing the window keeps Netwatch recording. Use the menu bar icon to reopen or 
 **Click a line** on the globe to read what that connection is: which app, which company and
 place, what the port is used for, and whether it is a tracker.
 
+### Data used
+
+At the top of the right panel, **Data used** lists how much each app has received (↓) and sent (↑),
+for **today** or the last **7 days**. Click an app to open its dossier. An app sending far more than
+it receives is worth a look, though backups, video calls and games do that for good reasons.
+
+The numbers are approximate and tend to be low. They are counted only while Netwatch is running
+(closing the window keeps it running in the menu bar), and the last bytes of a connection that
+closes can be missed. Traffic to other machines on your own network is included. macOS only.
+
 ## 4. Dossiers and alerts
 
 ![A dossier and an intrusion alert](images/dossier.png)

@@ -9,6 +9,7 @@ mod geo;
 mod history;
 mod settings;
 mod setup;
+mod usage;
 mod watch;
 
 use serde::Serialize;
@@ -65,6 +66,9 @@ struct State {
     deep_starting: bool,
     deep_error: Option<String>,
     data: PathBuf,
+    usage: usage::Usage,
+    usage_error: Option<String>,
+    clock_offset: i64,
     notified: HashSet<String>,
     notified_at: Option<Instant>,
 }
@@ -331,6 +335,11 @@ impl Engine {
         let mut settings = settings::Settings::load(saved("settings.json"));
         settings.names |= dns;
         settings.notify |= notify;
+        let mut usage = usage::Usage::load(saved("usage.json"));
+        let clock_offset = usage::offset();
+        if demo {
+            usage.seed_demo(usage::day(clock_offset));
+        }
         let blocklist = read_blocklist(&data);
         println!("tracker blocklist: {} domains", blocklist.len());
         let mut state = State {
@@ -360,6 +369,9 @@ impl Engine {
             deep_starting: false,
             deep_error: None,
             data,
+            usage,
+            usage_error: (!cfg!(target_os = "macos") && !demo).then(|| "only measured on macOS for now".to_string()),
+            clock_offset,
             notified: HashSet::new(),
             notified_at: None,
         };
@@ -370,6 +382,26 @@ impl Engine {
             std::thread::sleep(Duration::from_secs(2));
             sample(&mut sampler.lock().expect("state"));
         });
+        // nettop takes a moment, so it has its own thread and reads without the lock.
+        if cfg!(target_os = "macos") && !demo {
+            let counter = Arc::clone(&state);
+            std::thread::spawn(move || loop {
+                let readings = usage::read();
+                // Asked each time, so summer time and travel are followed.
+                let offset = usage::offset();
+                let mut state = counter.lock().expect("state");
+                state.clock_offset = offset;
+                match readings {
+                    Ok(r) => {
+                        state.usage.record(usage::day(offset), &r);
+                        state.usage_error = None;
+                    }
+                    Err(e) => state.usage_error = Some(e),
+                }
+                drop(state);
+                std::thread::sleep(Duration::from_secs(5));
+            });
+        }
         Engine { state }
     }
 
@@ -396,6 +428,12 @@ impl Engine {
             }
             (false, u) if u.starts_with("/api/history?h=") => {
                 self.history(u["/api/history?h=".len()..].parse().unwrap_or(1))
+            }
+            (false, u) if u.starts_with("/api/usage?d=") => {
+                let days = u["/api/usage?d=".len()..].parse().unwrap_or(1u64).clamp(1, 7);
+                let state = self.lock();
+                let apps = state.usage.totals(usage::day(state.clock_offset), days);
+                json(&serde_json::json!({ "apps": apps, "error": state.usage_error }))
             }
             (true, "/api/trust") => {
                 let mut state = self.lock();
@@ -552,6 +590,7 @@ mod tests {
         let engine = Engine::start(Options { data: data.clone(), demo: true, dns: false, notify: false });
         assert_eq!(engine.handle(false, "/api/links", "").status, 200);
         assert_eq!(engine.handle(false, "/api/history?h=1", "").status, 200);
+        assert_eq!(engine.handle(false, "/api/usage?d=7", "").status, 200);
         assert_eq!(engine.handle(true, "/api/settings", "bogus").status, 400);
         assert_eq!(engine.handle(false, "/api/trust", "").status, 404);
         assert!(!data.exists());

@@ -13,6 +13,7 @@ See the [user guide](docs/GUIDE.md).
 
 - Live globe of TCP and UDP connections, by app
 - Flags trackers, first-time contacts and unknown devices on your network
+- Data sent and received per app, today and over seven days (macOS)
 - Dossier per app: program path, code signer, countries, companies, trackers
 - Seven days of history, with replay
 - LAN radar with your own names for devices
@@ -49,6 +50,8 @@ sends the addresses you connect to, as reverse lookups, to your DNS server.
 
 - Tracker detection is partial. No red does not mean no tracking.
 - Very short connections can be missed; only your own user's processes are seen.
+- Data totals are approximate and tend to be low: they are counted only while Netwatch runs,
+  and the last bytes of a closing connection can be missed. Traffic to your own network is included.
 - The device list only has devices your computer recently talked to, and on macOS needs
   deep scan.
 - A VPN or proxy changes what you see.
