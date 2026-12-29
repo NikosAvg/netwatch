@@ -9,6 +9,7 @@ mod dossier;
 mod geo;
 mod history;
 mod identify;
+mod news;
 mod settings;
 mod setup;
 mod usage;
@@ -73,6 +74,7 @@ struct State {
     usage_error: Option<String>,
     clock_offset: i64,
     identified: BTreeMap<String, identify::Identity>,
+    seen_before: news::Seen,
     doors: Vec<doors::Door>,
     doors_error: Option<String>,
     notified: HashSet<String>,
@@ -102,6 +104,10 @@ fn sample(state: &mut State) {
     // A failed reading is not evidence of silence, so it records nothing.
     if snap.error.is_none() {
         state.history.record(now(), &seen);
+        let today = usage::day(state.clock_offset);
+        state.seen_before.note(today, "app", snap.links.iter().map(|l| l.app.as_str()));
+        state.seen_before.note(today, "country", snap.links.iter().filter_map(|l| l.country.as_deref()));
+        state.seen_before.note(today, "device", snap.devices.iter().map(|d| d.mac.as_str()));
     }
     if state.settings.notify && !state.demo {
         alert(state, &snap);
@@ -346,6 +352,10 @@ impl Engine {
         if demo {
             usage.seed_demo(usage::day(clock_offset));
         }
+        let mut seen_before = news::Seen::load(saved("seen.json"));
+        if demo {
+            seen_before.seed_demo(usage::day(clock_offset));
+        }
         let blocklist = read_blocklist(&data);
         println!("tracker blocklist: {} domains", blocklist.len());
         let mut state = State {
@@ -379,6 +389,7 @@ impl Engine {
             usage_error: (!cfg!(target_os = "macos") && !demo).then(|| "only measured on macOS for now".to_string()),
             clock_offset,
             identified: BTreeMap::new(),
+            seen_before,
             doors: if demo { doors::demo() } else { Vec::new() },
             doors_error: None,
             notified: HashSet::new(),
@@ -460,6 +471,10 @@ impl Engine {
             (false, "/api/doors") => {
                 let state = self.lock();
                 json(&serde_json::json!({ "doors": state.doors, "error": state.doors_error }))
+            }
+            (false, "/api/news") => {
+                let state = self.lock();
+                json(&state.seen_before.news(usage::day(state.clock_offset)))
             }
             (true, "/api/trust") => {
                 let mut state = self.lock();
@@ -651,6 +666,7 @@ mod tests {
         assert_eq!(engine.handle(false, "/api/history?h=1", "").status, 200);
         assert_eq!(engine.handle(false, "/api/usage?d=7", "").status, 200);
         assert_eq!(engine.handle(false, "/api/doors", "").status, 200);
+        assert_eq!(engine.handle(false, "/api/news", "").status, 200);
         assert_eq!(engine.handle(true, "/api/identify", "de:ad:be:ef:00:01").status, 200);
         assert_eq!(engine.handle(true, "/api/identify", "nobody").status, 404);
         assert_eq!(engine.handle(true, "/api/settings", "bogus").status, 400);

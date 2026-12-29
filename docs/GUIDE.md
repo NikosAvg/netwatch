@@ -51,6 +51,12 @@ Closing the window keeps Netwatch recording. Use the menu bar icon to reopen or 
 **Click a line** on the globe to read what that connection is: which app, which company and
 place, what the port is used for, and whether it is a tracker.
 
+### New today
+
+At the top of the right panel, **New today** lists the apps, countries and devices Netwatch had
+never seen before, with yesterday's underneath. The first day it only learns what is usual. It only
+knows about what happened while it was running.
+
 ### Data used
 
 At the top of the right panel, **Data used** lists how much each app has received (↓) and sent (↑),

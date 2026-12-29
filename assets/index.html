@@ -29,7 +29,7 @@
  body.hit #globe{animation:tear .15s steps(3) 5}
  @keyframes glitch{0%{margin-left:-8px;text-shadow:4px 0 #7df9ff}50%{margin-left:9px;text-shadow:-4px 0 #ff2bd6}100%{margin-left:0}}
  @keyframes tear{0%{transform:translateX(-6px);filter:hue-rotate(90deg)}50%{transform:translateX(7px) skewX(1deg)}100%{transform:none}}
- #panel button.on{background:#7df9ff33}#usage .row{display:flex;justify-content:space-between;gap:8px}#usage .row span{white-space:nowrap}#usage .row b{overflow-wrap:anywhere}#devices .about b{color:#ffd23f}#doors .row{cursor:default}#doors .row.open{border-left:3px solid #ffd23f;padding-left:8px}
+ #panel button.on{background:#7df9ff33}#usage .row{display:flex;justify-content:space-between;gap:8px}#usage .row span{white-space:nowrap}#usage .row b{overflow-wrap:anywhere}#devices .about b{color:#ffd23f}#news .row{cursor:default}#doors .row{cursor:default}#doors .row.open{border-left:3px solid #ffd23f;padding-left:8px}
  button{font:inherit;background:none;color:#7df9ff;border:1px solid #7df9ff88;cursor:pointer;margin-top:4px}
 </style>
 <canvas id="globe"></canvas>
@@ -37,6 +37,7 @@
 <div id="setup"></div>
 <div id="dossier"></div><div id="naming"></div><div id="alarm"></div>
 <div id="panel"><h1>NETWATCH</h1><div id="status">connecting…</div>
+ <h2>NEW TODAY</h2><div id="news"></div>
  <h2>DATA USED</h2><button data-d="1" class="on">today</button> <button data-d="7">7 days</button><div id="usage"></div>
  <h2>OPEN DOORS</h2><div id="doors"></div>
  <h2>CONNECTIONS</h2><div id="list"></div><h2>LOCAL DEVICES</h2><div id="devices"></div></div>
@@ -257,6 +258,26 @@ function drawDoors(r){
   if(own.length) el('button',allDoors?'show only the network ones':`+ ${own.length} for this computer only`,box).onclick=()=>{allDoors=!allDoors;loadDoors()};
 }
 setInterval(loadDoors,5000); loadDoors();
+// Apps, countries and devices seen for the first time.
+let newsShown='';
+async function loadNews(){
+  try{const r=await (await fetch('/api/news')).json(); const now=JSON.stringify([r,(data.devices||[]).map(label)]); if(now!==newsShown){newsShown=now;drawNews(r)}}catch(e){}
+}
+function drawNews(r){
+  const box=document.getElementById('news'); box.replaceChildren();
+  if(r.learning) return void el('span','still learning what is usual: this fills in from tomorrow',box,'row');
+  const deviceName=mac=>{const d=(data.devices||[]).find(d=>d.mac===mac); return d?label(d):mac};
+  const lines=day=>[['apps',day.apps],['countries',day.countries],['devices',day.devices.map(deviceName)]].filter(x=>x[1].length);
+  const part=(title,day)=>{
+    const found=lines(day); if(!found.length) return false;
+    const row=el('div','',box,'row'); if(title) el('b',title,row);
+    for(const [kind,values] of found) el('span',`${kind}: ${values.join(', ')}`,row);
+    return true;
+  };
+  if(!part('',r.today)) el('span','nothing new so far',box,'row');
+  part('yesterday',r.yesterday);
+}
+setInterval(loadNews,5000); setTimeout(loadNews,1200);
 const tl=document.getElementById('timeline'), LANE=14, LEFT=130;
 let past=null, hours=1, bars=[];
 function timeline(){
