@@ -1,5 +1,11 @@
 //! What is known about one app: its program file, who signed it, and where it has been.
 
+use crate::demo::DEMO_PLACES;
+use crate::State;
+use serde::Serialize;
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex};
+
 #[cfg(not(windows))]
 use std::process::Command;
 
@@ -65,7 +71,7 @@ pub fn program(app: &str) -> (Option<String>, String) {
         if ($s.Status -eq 'Valid') { $s.SignerCertificate.Subject } else { 'status:' + $s.Status }";
     match crate::win::program_path(app).map(|p| p.display().to_string()) {
         Some(path) => {
-            let signer = crate::powershell(SIGNATURE, &path).map(|a| windows_signer(&a));
+            let signer = crate::sys::powershell(SIGNATURE, &path).map(|a| windows_signer(&a));
             (Some(path), signer.unwrap_or_else(|| "unknown".into()))
         }
         None => (None, "unknown (not running, or path not visible)".into()),
@@ -87,6 +93,48 @@ pub fn program(app: &str) -> (Option<String>, String) {
         None => "unknown (not running, or path not visible)".into(),
     };
     (path, signed)
+}
+
+#[derive(Serialize)]
+pub(crate) struct Dossier {
+    app: String,
+    path: Option<String>,
+    signer: String,
+    first: Option<u64>,
+    seconds: u64,
+    countries: BTreeSet<String>,
+    companies: BTreeSet<String>,
+    trackers: BTreeSet<String>,
+}
+
+pub(crate) fn collect(state: &Arc<Mutex<State>>, app: String) -> Dossier {
+    // Running lsof and codesign takes a moment, so do it without holding the lock.
+    let (mut path, mut signer) = program(&app);
+    let state = state.lock().expect("state");
+    if state.demo {
+        path = Some(format!("/Applications/{app}.app"));
+        signer = "Developer ID Application: Example Developer (demo)".into();
+    }
+    let mut d = Dossier {
+        app, path, signer, first: None, seconds: 0,
+        countries: BTreeSet::new(), companies: BTreeSet::new(), trackers: BTreeSet::new(),
+    };
+    for s in state.history.log.sessions.iter().filter(|s| s.app == d.app) {
+        d.first = Some(d.first.map_or(s.start, |f| f.min(s.start)));
+        d.seconds += s.end - s.start;
+        if s.tracker {
+            d.trackers.insert(s.who.clone());
+        }
+        if state.demo {
+            let (.., country, owner) = DEMO_PLACES[s.ip.len() % 5];
+            d.countries.insert(country.into());
+            d.companies.insert(owner.into());
+        } else if let Some(place) = s.ip.parse().ok().map(|ip| state.geo.lookup(ip)) {
+            d.countries.extend(place.country);
+            d.companies.extend(place.owner);
+        }
+    }
+    d
 }
 
 #[cfg(test)]

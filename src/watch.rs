@@ -242,7 +242,7 @@ fn ask_for_local_network() {
 /// Runs `arp` and says once, in the terminal, what came back.
 fn arp(report: bool) -> Vec<(String, String)> {
     let mut arp = if cfg!(windows) {
-        let mut c = crate::command(crate::system32("arp.exe"));
+        let mut c = crate::sys::command(crate::sys::system32("arp.exe"));
         c.arg("-a");
         c
     } else {

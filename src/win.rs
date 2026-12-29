@@ -31,7 +31,7 @@ pub fn sockets() -> Result<Vec<Socket>, String> {
     let names: HashMap<u32, String> = system
         .processes()
         .iter()
-        .map(|(pid, p)| (pid.as_u32(), crate::program_name(&p.name().to_string_lossy())))
+        .map(|(pid, p)| (pid.as_u32(), crate::sys::program_name(&p.name().to_string_lossy())))
         .collect();
     Ok(found
         .into_iter()
